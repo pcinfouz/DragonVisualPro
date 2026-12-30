@@ -1,0 +1,61 @@
+name: Build DragonVisual JAR from Release ZIP
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag (masalan: v1.0-src)"
+        required: true
+        default: "v1.0-src"
+      zip_name:
+        description: "ZIP fayl nomi"
+        required: true
+        default: "DragonVisual-ready.zip"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download ZIP from Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "${{ inputs.release_tag }}" \
+            --repo "${{ github.repository }}" \
+            --pattern "${{ inputs.zip_name }}" \
+            --dir work_zip
+
+      - name: Extract source ZIP
+        run: |
+          mkdir -p work
+          unzip -q "work_zip/${{ inputs.zip_name }}" -d work
+          if [ -f "work/gradlew" ]; then
+            echo "ROOT_DIR=work" >> "$GITHUB_ENV"
+          elif [ -f "work/DragonVisual-ready/gradlew" ]; then
+            echo "ROOT_DIR=work/DragonVisual-ready" >> "$GITHUB_ENV"
+          else
+            echo "gradlew topilmadi" && ls -la work && exit 1
+          fi
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Build Fabric mod JAR
+        run: |
+          chmod +x "$ROOT_DIR/gradlew"
+          cd "$ROOT_DIR"
+          ./gradlew build --no-daemon --stacktrace
+
+      - name: Upload built JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: DragonVisual-Fabric-1.21.11
+          path: "${{ env.ROOT_DIR }}/build/libs/*.jar"
+          if-no-files-found: error
